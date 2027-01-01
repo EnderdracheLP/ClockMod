@@ -95,13 +95,14 @@ jobs:
       - uses: Fernthedev/qpm-action@v1
         with:
           workflow_token: ${{ secrets.GITHUB_TOKEN }}
+          package_path: legacy
           resolve_ndk: true
-          restore: false
+          restore: true
+          cache: true
       - name: Build ClockMod for Beat Saber 1.40.8
         working-directory: legacy
         run: |
           if test -f ../ndkpath.txt; then cp ../ndkpath.txt .; fi
-          qpm restore
           qpm qmod zip -f Cover.jpg -i ./build/ -i ./extern/libs/ "ClockMod_${VERSION}_BS1.40.8.qmod"
       - name: Verify 1.40.8 package
         shell: pwsh
