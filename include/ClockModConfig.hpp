@@ -1,5 +1,9 @@
 #pragma once
+#ifdef BS_1_40_8
+#include "config-utils/shared/config-utils.hpp"
+#else
 #include "config-utils/config-utils.hpp"
+#endif
 
 DECLARE_CONFIG(ModConfig) {
 

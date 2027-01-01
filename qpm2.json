@@ -1,7 +1,7 @@
 {
   "configVersion": "2.0.0",
   "id": "ClockMod",
-  "version": "1.15.2",
+  "version": "1.16.0",
   "additionalData": {
     "description": "Display a clock and battery level in Beat Saber",
     "author": "BoopetyDoopety, EnderdracheLP"

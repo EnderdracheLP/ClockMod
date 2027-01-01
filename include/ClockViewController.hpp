@@ -1,8 +1,13 @@
 #include "HMUI/CurvedTextMeshPro.hpp"
 #include "HMUI/ViewController.hpp"
+#ifdef BS_1_40_8
+#include "bsml/shared/BSML/Components/ModalColorPicker.hpp"
+#include "custom-types/shared/macros.hpp"
+#else
 #include "bsml/BSML/Components/ModalColorPicker.hpp"
 #include "custom-types/macros.hpp"
-#include "cordl_internals/unity-utils.hpp"
+#endif
+#include "ClockCompat.hpp"
 
 DECLARE_CLASS_CODEGEN(ClockMod, ClockViewController, HMUI::ViewController) {
 

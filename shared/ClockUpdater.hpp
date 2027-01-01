@@ -4,9 +4,12 @@
 #include "UnityEngine/Gradient.hpp"
 #include "UnityEngine/MonoBehaviour.hpp"
 #include "UnityEngine/Transform.hpp"  // For Transform stuff
+#ifdef BS_1_40_8
+#include "custom-types/shared/macros.hpp"
+#else
 #include "custom-types/macros.hpp"
-#include "beatsaber-hook/safeptr.hpp"
-#include "cordl_internals/unity-utils.hpp"
+#endif
+#include "ClockCompat.hpp"
 #include <ctime>
 #include <time.h>
 
@@ -41,7 +44,7 @@ private:
     double stopwatch1Seconds = 0;
     double stopwatch2Seconds = 0;
 
-    static safe_ptr<ClockUpdater*, true> instance;
+    static ClockRef<ClockUpdater> instance;
 
     std::string _message;
     int messageShowing = 0;

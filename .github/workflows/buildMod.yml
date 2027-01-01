@@ -51,11 +51,16 @@ jobs:
         id: meta
         run: |
           echo "version=$(jq -r .version qpm2.json)" >> "$GITHUB_OUTPUT"
-          echo "game=$(jq -r .packageVersion mod.template.json)" >> "$GITHUB_OUTPUT"
+          echo "game=1.40.8 and 1.47.0" >> "$GITHUB_OUTPUT"
       - name: Build ClockMod
         run: |
           qpm2 qmod zip
-          mv ClockMod.qmod "ClockMod_$(jq -r .version qpm2.json).qmod"
+          mv ClockMod.qmod "ClockMod_$(jq -r .version qpm2.json)_BS1.47.0.qmod"
+      - name: Verify 1.47.0 package
+        shell: pwsh
+        env:
+          EXPECTED: ${{ steps.meta.outputs.version }}
+        run: ./verify-qmod.ps1 -Path "ClockMod_${env:EXPECTED}_BS1.47.0.qmod" -Version $env:EXPECTED -Game '1.47.0_38915'
       - uses: actions/upload-artifact@v4
         with:
           name: ClockMod-qmod
@@ -70,4 +75,41 @@ jobs:
         with:
           name: debug_libClockMod.so
           path: build/quest/debug/libClockMod.so
+          if-no-files-found: error
+
+  legacy:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: seanmiddleditch/gha-setup-ninja@v5
+      - name: Prepare the QPM 1 workspace for the setup action
+        run: |
+          jq --arg v "$VERSION" '.info.version = $v' legacy/qpm.json > qpm.json
+          jq --arg v "$VERSION" '.config.info.version = $v' legacy/qpm.shared.json > qpm.shared.json
+          cp qpm.json qpm.shared.json legacy/
+          cp legacy/mod.template.json .
+          cp Cover.jpg legacy/
+      - uses: Fernthedev/qpm-action@v1
+        with:
+          workflow_token: ${{ secrets.GITHUB_TOKEN }}
+          resolve_ndk: true
+          restore: false
+      - name: Build ClockMod for Beat Saber 1.40.8
+        working-directory: legacy
+        run: |
+          if test -f ../ndkpath.txt; then cp ../ndkpath.txt .; fi
+          qpm restore
+          qpm qmod zip -f Cover.jpg -i ./build/ -i ./extern/libs/ "ClockMod_${VERSION}_BS1.40.8.qmod"
+      - name: Verify 1.40.8 package
+        shell: pwsh
+        env:
+          EXPECTED: ${{ needs.build.outputs.version }}
+        run: ./verify-qmod.ps1 -Path "legacy/ClockMod_${env:EXPECTED}_BS1.40.8.qmod" -Version $env:EXPECTED -Game '1.40.8_7379'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClockMod-legacy-qmod
+          path: legacy/ClockMod_*.qmod
           if-no-files-found: error

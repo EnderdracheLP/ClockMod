@@ -5,7 +5,6 @@
 #include "GlobalNamespace/FlyingGameHUDRotation.hpp" // ----------------------- Take rotation from this instead lol
 #include "GlobalNamespace/LobbySetupViewController.hpp" // -------------------- NEW: For 1.16.4
 #include "GlobalNamespace/MainMenuViewController.hpp"
-#include "GlobalNamespace/MultiplayerLevelScenesTransitionSetupData.hpp" // - For checking it it's an MP Song
 #include "GlobalNamespace/MultiplayerLobbyController.hpp"
 #include "GlobalNamespace/MultiplayerLocalInactivePlayerInGameMenuViewController.hpp"
 #include "UnityEngine/RectTransform.hpp"
@@ -23,6 +22,9 @@
 #include "GlobalNamespace/PlayerSpecificSettings.hpp"
 #include "GlobalNamespace/PlayerSpecificSettings.hpp" // ---------------------- For checking if noTextandHUDs is enabled
 #include "GlobalNamespace/SoloFreePlayFlowCoordinator.hpp"
+#ifdef BS_1_40_8
+#include "GlobalNamespace/StandardLevelScenesTransitionSetupDataSO.hpp"
+#else
 #include "GlobalNamespace/StandardLevelScenesTransitionSetupData.hpp" // ---- For checking if it's a 360/90 Map
 #include "GlobalNamespace/BeatmapCharacteristicExtensions.hpp"
 #include "GlobalNamespace/GameMode.hpp"
@@ -41,6 +43,7 @@
 #include "GlobalNamespace/BeatmapLevelsEntitlementModel.hpp"
 #include "GlobalNamespace/BeatmapLevelsModel.hpp"
 #include "GlobalNamespace/IBeatmapLevelData.hpp"
+#endif
 using namespace GlobalNamespace;
 
 #include "TMPro/FontStyles.hpp"
@@ -69,6 +72,16 @@ using namespace UnityEngine::UI;
 #include "HMUI/CurvedCanvasSettings.hpp"
 using namespace HMUI;
 
+#ifdef BS_1_40_8
+#include "beatsaber-hook/shared/utils/hooking.hpp"
+#include "beatsaber-hook/shared/utils/il2cpp-functions.hpp"
+#include "bsml/shared/BSML-Lite/Creation/Layout.hpp"
+#include "bsml/shared/BSML-Lite/Creation/Text.hpp"
+#include "bsml/shared/BSML.hpp"
+#include "conditional-dependencies/shared/main.hpp"
+#include "custom-types/shared/register.hpp"
+#include "scotland2/shared/loader.hpp"
+#else
 #include "beatsaber-hook/hooking.hpp"
 #include "beatsaber-hook/api.hpp"
 #include "bsml/BSML-Lite/Creation/Layout.hpp"
@@ -77,6 +90,7 @@ using namespace HMUI;
 #include "conditional-dependencies/main.hpp"
 #include "custom-types/register.hpp"
 #include "scotland2/loader.hpp"
+#endif
 
 #include "ClockModConfig.hpp"
 #include "ClockUpdater.hpp"
@@ -110,13 +124,13 @@ Paper::ConstLoggerContext<9UL> logger() {
 
 float RotateSongX;
 
-safe_ptr<UnityEngine::Canvas*> canvas;
-safe_ptr<UnityEngine::UI::VerticalLayoutGroup*> layout;
+ClockRef<UnityEngine::Canvas> canvas;
+ClockRef<UnityEngine::UI::VerticalLayoutGroup> layout;
 
 namespace {
-    safe_ptr<MultiplayerLocalInactivePlayerInGameMenuViewController*> spectatorMenu;
-    safe_ptr<UnityEngine::RectTransform*> spectatorBar;
-    safe_ptr<UnityEngine::RectTransform*> spectatorButton;
+    ClockRef<MultiplayerLocalInactivePlayerInGameMenuViewController> spectatorMenu;
+    ClockRef<UnityEngine::RectTransform> spectatorBar;
+    ClockRef<UnityEngine::RectTransform> spectatorButton;
     UnityEngine::Vector3 songScale;
     UnityEngine::Quaternion songRotation;
     bool spectatorApplied = false;
@@ -566,6 +580,11 @@ MAKE_HOOK_MATCH(PauseMenuManager_StartResumeAnimation, &PauseMenuManager::StartR
 
 // TODO: Use the below information wisely
 // Check the beatmap characteristic and set the Config.InRotationMap to true if it requires 360 Movement.
+#ifdef BS_1_40_8
+MAKE_HOOK_MATCH(StandardLevelScenesTransitionSetupDataSO_Init, &StandardLevelScenesTransitionSetupDataSO::InitAndSetupScenes, void, StandardLevelScenesTransitionSetupDataSO* self, PlayerSpecificSettings* settings, StringW backText, bool paused) {
+    StandardLevelScenesTransitionSetupDataSO_Init(self, settings, backText, paused);
+    if (self->beatmapKey.beatmapCharacteristic->containsRotationEvents) {
+#else
 MAKE_HOOK_MATCH(StandardLevelScenesTransitionSetupDataSO_Init, &StandardLevelScenesTransitionSetupData::Init, void, StandardLevelScenesTransitionSetupData* self,
                 GameMode gameMode, by_ref<const BeatmapKey> beatmapKey, BeatmapLevel* beatmapLevel, OverrideEnvironmentSettings* overrideEnvironmentSettings,
                 ColorScheme* playerOverrideColorScheme, bool playerOverrideLightshowColors, GameplayModifiers* gameplayModifiers, PlayerSpecificSettings* playerSpecificSettings,
@@ -578,6 +597,7 @@ MAKE_HOOK_MATCH(StandardLevelScenesTransitionSetupDataSO_Init, &StandardLevelSce
 
     // 1.45 identifies characteristics by enum instead of BeatmapCharacteristicSO.
     if (BeatmapCharacteristicExtensions::ContainsRotationEvents(beatmapKey->characteristic)) {
+#endif
         logger().debug("Loaded 360/90 Map");
         Config.InRotationMap = true;
     }
@@ -701,7 +721,11 @@ MOD_EXPORT void setup(CModInfo *info) {
 
 // Called later on in the game loading - a good time to install function hooks
 MOD_EXPORT void late_load() {
+#ifdef BS_1_40_8
+    il2cpp_functions::Init();
+#else
     i2c::functions::initialize();
+#endif
     BSML::Init();
 
     logger().debug("Init ModConfig...");

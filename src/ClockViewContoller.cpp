@@ -4,10 +4,17 @@
 #include "ClockFormatting.hpp"
 #include "ClockViewController.hpp"
 
+#ifdef BS_1_40_8
+#include "bsml/shared/BSML-Lite/Creation/Buttons.hpp"
+#include "bsml/shared/BSML-Lite/Creation/Settings.hpp"
+#include "bsml/shared/BSML-Lite/Creation/Text.hpp"
+#include "custom-types/shared/delegate.hpp"
+#else
 #include "bsml/BSML-Lite/Creation/Buttons.hpp"
 #include "bsml/BSML-Lite/Creation/Settings.hpp"
 #include "bsml/BSML-Lite/Creation/Text.hpp"
 #include "custom-types/delegate.hpp"
+#endif
 #include "HMUI/Touchable.hpp"
 #include "TMPro/FontStyles.hpp"
 #include "UnityEngine/GameObject.hpp"

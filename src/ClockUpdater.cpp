@@ -25,6 +25,14 @@ using namespace TMPro;
 DEFINE_TYPE(ClockMod, ClockUpdater);
 
 namespace ClockMod {
+    static double ClockSeconds() {
+#ifdef BS_1_40_8
+        return Time::get_realtimeSinceStartup();
+#else
+        return Time::get_realtimeSinceStartupAsDouble();
+#endif
+    }
+
     std::string ClockUpdater::getTimeFormat() {
         std::string TFormat;
         int switch_int = (int)getModConfig().TwelveToggle.GetValue() + ((int)getModConfig().SecToggle.GetValue() * 2);
@@ -49,7 +57,7 @@ namespace ClockMod {
         return TFormat;
     }
 
-    safe_ptr<ClockUpdater*, true> ClockUpdater::instance;
+    ClockRef<ClockUpdater> ClockUpdater::instance;
     // Function for getting time. Checks config Settings for 12/24 Hour time and if Show Seconds is toggled on or off.
     std::string getTimeString(struct tm* timeinfo) {
         return FormatTime(timeinfo, ClockUpdater::getTimeFormat());
@@ -165,7 +173,7 @@ namespace ClockMod {
         clockParent = get_transform()->GetParent();
         stopwatch1Seconds = getModConfig().Stopwatch1Seconds.GetValue();
         stopwatch2Seconds = getModConfig().Stopwatch2Seconds.GetValue();
-        sessionTimeSeconds = Time::get_realtimeSinceStartupAsDouble();
+        sessionTimeSeconds = ClockSeconds();
         lastSessionTimeSeconds = sessionTimeSeconds;
         nextStopwatchSaveTime = sessionTimeSeconds + 5.0;
         rawtime = std::time(nullptr);
@@ -179,7 +187,7 @@ namespace ClockMod {
     }
 
     void ClockUpdater::OnDestroy() {
-        if (instance.unchecked_ptr() == this) {
+        if (instance && instance.ptr() == this) {
             instance.clear();
             ReleaseClockObjects();
         }
@@ -219,7 +227,7 @@ namespace ClockMod {
             text->get_transform()->set_localScale(UnityEngine::Vector3(1, 1, 1));
         }
 
-        sessionTimeSeconds = Time::get_realtimeSinceStartupAsDouble();
+        sessionTimeSeconds = ClockSeconds();
         if(!getModConfig().Stopwatch1Paused.GetValue()) stopwatch1Seconds += sessionTimeSeconds - lastSessionTimeSeconds;
         if(!getModConfig().Stopwatch2Paused.GetValue()) stopwatch2Seconds += sessionTimeSeconds - lastSessionTimeSeconds;
         lastSessionTimeSeconds = sessionTimeSeconds;

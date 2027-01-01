@@ -60,3 +60,8 @@ Android.mk.backup
 /mod.json
 
 /toolchain.json
+
+/legacy/build/
+/legacy/mod.json
+/legacy/Cover.jpg
+/legacy/.qpm/
