@@ -15,4 +15,4 @@
   - Stopwatch2 (start/pause and reset using the buttons).
 
 __**Changelog:**__
-- Update to 1.45.3_30054 in PR #26 thanks to @FrozenAlex
+- Update to Beat Saber 1.47.0_38915 with QPM2 and NDK 30.

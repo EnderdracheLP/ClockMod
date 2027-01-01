@@ -19,7 +19,7 @@ using namespace UnityEngine;
 using namespace TMPro;
 
 #if !defined(DEFINE_TYPE)
-#error Custom-types macro missing, make sure you have ran: 'qpm restore' and that you have a compatible version of custom-types
+#error Custom-types macro missing, make sure you have ran: 'qpm2 restore' and that you have a compatible version of custom-types
 #endif
 
 DEFINE_TYPE(ClockMod, ClockUpdater);

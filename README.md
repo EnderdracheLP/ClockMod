@@ -3,6 +3,14 @@
 
 Displays the time and optionally the battery percentage in the game.
 
+## Building for Quest 1.47.0
+
+With QPM2, PowerShell 7, CMake and Ninja on PATH, run the following from the repository root.
+
+    qpm2 ndk resolve --download
+    qpm2 restore
+    pwsh ./buildQMOD.ps1 -release
+
 ## Credits
 
 For creating the original Mod

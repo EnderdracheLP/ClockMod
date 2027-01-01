@@ -1,86 +1,83 @@
-# include some defines automatically made by qpm
-include(qpm_defines.cmake)
-
-# Enable link time optimization
-# In my experience, this can be highly unstable but it nets a huge size optimization and likely performance
-# However, the instability was seen using Android.mk/ndk-build builds. With Ninja + CMake, this problem seems to have been solved.
-# As always, test thoroughly
-# - Fern
-set(CMAKE_INTERPROCEDURAL_OPTIMIZATION TRUE)
-set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-
-cmake_minimum_required(VERSION 3.21)
-project(${COMPILE_ID})
-
-# c++ standard
+cmake_minimum_required(VERSION 3.25)
+file(READ qpm2.json manifest)
+string(JSON mod_id GET "${manifest}" id)
+string(JSON mod_version GET "${manifest}" version)
+if(NOT CMAKE_TOOLCHAIN_FILE)
+    if(NOT CMAKE_ANDROID_NDK AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ndkpath.txt")
+        file(STRINGS ndkpath.txt CMAKE_ANDROID_NDK LIMIT_COUNT 1)
+    elseif(NOT CMAKE_ANDROID_NDK)
+        set(CMAKE_ANDROID_NDK "$ENV{ANDROID_NDK_HOME}")
+    endif()
+    file(TO_CMAKE_PATH "${CMAKE_ANDROID_NDK}" CMAKE_ANDROID_NDK)
+    set(CMAKE_TOOLCHAIN_FILE "${CMAKE_ANDROID_NDK}/build/cmake/android.toolchain.cmake")
+endif()
+set(ANDROID_PLATFORM 29)
+set(ANDROID_ABI arm64-v8a)
+set(ANDROID_STL c++_static)
+set(ANDROID_USE_LEGACY_TOOLCHAIN_FILE OFF)
+project(${mod_id} LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# define that stores the actual source directory
-set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src)
-set(INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/include)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS qpm2.json toolchain.json)
+if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/toolchain.json")
+    message(FATAL_ERROR "Run qpm2 ndk resolve --download and qpm2 restore before building ClockMod")
+endif()
+file(READ toolchain.json toolchain)
+function(qpm_list out)
+    set(result)
+    string(JSON count ERROR_VARIABLE err LENGTH "${toolchain}" ${ARGN})
+    if(NOT err AND count GREATER 0)
+        math(EXPR last "${count} - 1")
+        foreach(i RANGE 0 ${last})
+            string(JSON value GET "${toolchain}" ${ARGN} ${i})
+            # Trailing Windows backslashes escape CMake list separators.
+            if(NOT ARGV2 STREQUAL "cppFlags")
+                get_filename_component(value "${value}" ABSOLUTE)
+            endif()
+            list(APPEND result "${value}")
+        endforeach()
+    endif()
+    set(${out} "${result}" PARENT_SCOPE)
+endfunction()
 
-# stop symbol leaking
-#add_link_options(-Wl,--exclude-libs,ALL)
+file(GLOB_RECURSE sources CONFIGURE_DEPENDS src/*.cpp)
+add_library(${mod_id} SHARED ${sources})
+target_compile_definitions(${mod_id} PRIVATE VERSION_LONG=0 CORDL_RUNTIME_FIELD_NULL_CHECKS MOD_ID="${mod_id}" VERSION="${mod_version}")
+target_include_directories(${mod_id} PRIVATE include shared src "${CMAKE_CURRENT_BINARY_DIR}")
+string(JSON includes GET "${toolchain}" includeDir)
+get_filename_component(includes "${includes}" ABSOLUTE)
+qpm_list(paths compileOptions includePaths)
+qpm_list(system_paths compileOptions systemIncludes)
+qpm_list(flags compileOptions cppFlags)
+target_include_directories(${mod_id} PRIVATE "${includes}" ${paths})
+file(GLOB packages LIST_DIRECTORIES TRUE CONFIGURE_DEPENDS "${includes}/*")
+foreach(package IN LISTS packages)
+    if(IS_DIRECTORY "${package}")
+        list(APPEND system_paths "${package}")
+    endif()
+endforeach()
+target_include_directories(${mod_id} SYSTEM PRIVATE ${system_paths})
+target_compile_options(${mod_id} PRIVATE -frtti -fexceptions -fvisibility=hidden ${flags})
+target_link_options(${mod_id} PRIVATE -Wl,--exclude-libs,ALL -Wl,--no-undefined)
+target_link_libraries(${mod_id} PRIVATE log z)
 
-# compile options used
-add_compile_options(-frtti -fexceptions -fvisibility=hidden)
-add_compile_options(-O3)
-# compile definitions used
-add_compile_definitions(VERSION=\"${MOD_VERSION}\")
-add_compile_definitions(MOD_ID=\"${MOD_ID}\")
-add_compile_definitions(VERSION_LONG=0)
-add_compile_definitions(CORDL_RUNTIME_FIELD_NULL_CHECKS)
+# QPM2 installs binaries for direct dependencies only.
+foreach(group dependencies devDependencies)
+    string(JSON count LENGTH "${manifest}" ${group})
+    math(EXPR last "${count} - 1")
+    foreach(i RANGE 0 ${last})
+        string(JSON package MEMBER "${manifest}" ${group} ${i})
+        qpm_list(libs linkedBinaries "${package}")
+        if(libs)
+            target_link_libraries(${mod_id} PRIVATE ${libs})
+        endif()
+    endforeach()
+endforeach()
 
-# recursively get all src files
-RECURSE_FILES(cpp_file_list ${SOURCE_DIR}/*.cpp)
-RECURSE_FILES(c_file_list ${SOURCE_DIR}/*.c)
-
-# add all src files to compile
-add_library(
-        ${COMPILE_ID}
-        SHARED
-        ${cpp_file_list}
-        ${c_file_list}
-)
-
-target_include_directories(${COMPILE_ID} PRIVATE .)
-
-# add src dir as include dir
-target_include_directories(${COMPILE_ID} PRIVATE ${SOURCE_DIR})
-# add include dir as include dir
-target_include_directories(${COMPILE_ID} PRIVATE ${INCLUDE_DIR})
-# add shared dir as include dir
-target_include_directories(${COMPILE_ID} PUBLIC ${SHARED_DIR})
-# codegen includes
-target_include_directories(${COMPILE_ID} PRIVATE ${EXTERN_DIR}/includes/${CODEGEN_ID}/include)
-
-target_link_libraries(${COMPILE_ID} PRIVATE -llog)
-# add extern stuff like libs and other includes
-include(extern.cmake)
-
-# beatsaber hook inline hook
-RECURSE_FILES(src_inline_hook_beatsaber_hook_local_extra_c ${EXTERN_DIR}/includes/beatsaber-hook/shared/inline-hook/*.c)
-RECURSE_FILES(src_inline_hook_beatsaber_hook_local_extra_cpp ${EXTERN_DIR}/includes/beatsaber-hook/shared/inline-hook/*.cpp)
-target_sources(${COMPILE_ID} PRIVATE ${src_inline_hook_beatsaber_hook_local_extra_c})
-target_sources(${COMPILE_ID} PRIVATE ${src_inline_hook_beatsaber_hook_local_extra_cpp})
-
-add_custom_command(TARGET ${COMPILE_ID} POST_BUILD
-        COMMAND ${CMAKE_STRIP} -d --strip-all
-        "lib${COMPILE_ID}.so" -o "stripped_lib${COMPILE_ID}.so"
-        COMMENT "Strip debug symbols done on final binary.")
-
-add_custom_command(TARGET ${COMPILE_ID} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory debug
-        COMMENT "Make directory for debug symbols"
-        )
-
-add_custom_command(TARGET ${COMPILE_ID} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E rename lib${COMPILE_ID}.so debug/lib${COMPILE_ID}.so
-        COMMENT "Rename the lib to debug_ since it has debug symbols"
-        )
-
-add_custom_command(TARGET ${COMPILE_ID} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E rename stripped_lib${COMPILE_ID}.so lib${COMPILE_ID}.so
-        COMMENT "Rename the stripped lib to regular"
-        )
+add_custom_command(TARGET ${mod_id} POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:${mod_id}>/debug"
+    COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:${mod_id}>" "$<TARGET_FILE_DIR:${mod_id}>/debug/"
+    COMMAND "${CMAKE_STRIP}" --strip-all "$<TARGET_FILE:${mod_id}>"
+    VERBATIM)

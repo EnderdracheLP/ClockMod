@@ -1,7 +1,7 @@
 #pragma once
 
 // Include the modloader header, which allows us to tell the modloader which mod this is, and the version etc.
-#include "paper2_scotland2/shared/logger.hpp"
+#include "paper2_scotland2/logger.hpp"
 
 // Define these functions here so that we can easily read configuration and log information from other files
 Paper::ConstLoggerContext<9UL> logger();

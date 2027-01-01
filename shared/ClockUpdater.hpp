@@ -4,8 +4,8 @@
 #include "UnityEngine/Gradient.hpp"
 #include "UnityEngine/MonoBehaviour.hpp"
 #include "UnityEngine/Transform.hpp"  // For Transform stuff
-#include "custom-types/shared/macros.hpp"
-#include "beatsaber-hook/shared/safeptr.hpp"
+#include "custom-types/macros.hpp"
+#include "beatsaber-hook/safeptr.hpp"
 #include "cordl_internals/unity-utils.hpp"
 #include <ctime>
 #include <time.h>

@@ -62,14 +62,14 @@ using namespace UnityEngine::UI;
 #include "HMUI/CurvedCanvasSettings.hpp"
 using namespace HMUI;
 
-#include "beatsaber-hook/shared/hooking.hpp"
-#include "beatsaber-hook/shared/api.hpp"
-#include "bsml/shared/BSML-Lite/Creation/Layout.hpp"
-#include "bsml/shared/BSML-Lite/Creation/Text.hpp"
-#include "bsml/shared/BSML.hpp"
-#include "conditional-dependencies/shared/main.hpp"
-#include "custom-types/shared/register.hpp"
-#include "scotland2/shared/loader.hpp"
+#include "beatsaber-hook/hooking.hpp"
+#include "beatsaber-hook/api.hpp"
+#include "bsml/BSML-Lite/Creation/Layout.hpp"
+#include "bsml/BSML-Lite/Creation/Text.hpp"
+#include "bsml/BSML.hpp"
+#include "conditional-dependencies/main.hpp"
+#include "custom-types/register.hpp"
+#include "scotland2/loader.hpp"
 
 #include "ClockModConfig.hpp"
 #include "ClockUpdater.hpp"
