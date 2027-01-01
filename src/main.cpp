@@ -7,6 +7,13 @@
 #include "GlobalNamespace/MainMenuViewController.hpp"
 #include "GlobalNamespace/MultiplayerLevelScenesTransitionSetupData.hpp" // - For checking it it's an MP Song
 #include "GlobalNamespace/MultiplayerLobbyController.hpp"
+#include "GlobalNamespace/MultiplayerLocalInactivePlayerInGameMenuViewController.hpp"
+#include "UnityEngine/RectTransform.hpp"
+#include "UnityEngine/UI/Button.hpp"
+#include "UnityEngine/UI/Toggle.hpp"
+#include "UnityEngine/Rect.hpp"
+#include "UnityEngine/Bounds.hpp"
+#include <algorithm>
 #include "GlobalNamespace/MultiplayerResultsViewController.hpp"
 #include "GlobalNamespace/OVRPlugin.hpp"
 #include "GlobalNamespace/PartyFreePlayFlowCoordinator.hpp"
@@ -106,7 +113,32 @@ float RotateSongX;
 safe_ptr<UnityEngine::Canvas*> canvas;
 safe_ptr<UnityEngine::UI::VerticalLayoutGroup*> layout;
 
+namespace {
+    safe_ptr<MultiplayerLocalInactivePlayerInGameMenuViewController*> spectatorMenu;
+    safe_ptr<UnityEngine::RectTransform*> spectatorBar;
+    safe_ptr<UnityEngine::RectTransform*> spectatorButton;
+    UnityEngine::Vector3 songScale;
+    UnityEngine::Quaternion songRotation;
+    bool spectatorApplied = false;
+
+    void ResetSpectatorPose() {
+        if (spectatorApplied && canvas) {
+            canvas->get_transform()->set_localScale(songScale);
+            canvas->get_transform()->SetPositionAndRotation(UnityEngine::Vector3(0, 0.5f, 0), songRotation);
+        }
+        spectatorApplied = false;
+    }
+
+    void ClearSpectator() {
+        ResetSpectatorPose();
+        spectatorMenu.clear();
+        spectatorButton.clear();
+        spectatorBar.clear();
+    }
+}
+
 void ReleaseClockObjects() {
+    ClearSpectator();
     layout.clear();
     canvas.clear();
 }
@@ -177,6 +209,7 @@ MAKE_HOOK_MATCH(MainMenuViewController_DidActivate, &MainMenuViewController::Did
         //if (getModConfig().ClockPosition.GetValue()) { logger().debug("ClockPosition bottom"); } else { logger().debug("ClockPosition top"); }
         logger().info("Created clock canvas");
     }
+    ClearSpectator();
     Config.IsInSong = false;
     Config.InMPLobby = false;
     // Resets Rotation/Position/Scale
@@ -196,12 +229,12 @@ void SetClockPos(UnityEngine::Vector3 Pos, UnityEngine::Vector3 Angle, float Sca
     layout->get_transform()->GetParent()->set_position(UnityEngine::Vector3(0, 0.5, 0));
     layout->get_transform()->set_position(Pos);
     if(Config.InRotationMap) layout->get_transform()->set_localEulerAngles(Angle); else layout->get_gameObject()->get_transform()->GetParent()->set_eulerAngles(Angle);
+    songRotation = canvas->get_transform()->get_rotation();
     layout->get_transform()->set_localScale(UnityEngine::Vector3(ScaleFloat, ScaleFloat, ScaleFloat));
 }
 
-// TODO: Use a different hook, this one is too small and causes issues
-MAKE_HOOK_MATCH(AudioTimeSyncController_StartSong, &AudioTimeSyncController::StartSong, void, AudioTimeSyncController* self, float startTimeOffset) {
-    AudioTimeSyncController_StartSong(self, startTimeOffset);
+static void ConfigureSongClock() {
+    ResetSpectatorPose();
     if (!ClockReady()) return;
     // Instance of PlayerDataModel the noTextAndHUDs variable specifically
     Config.noTextAndHUD = false;
@@ -285,6 +318,94 @@ MAKE_HOOK_MATCH(AudioTimeSyncController_StartSong, &AudioTimeSyncController::Sta
         logger().info("In Normal Map set to Top");
     } 
 }
+
+// TODO: Use a different hook, this one is too small and causes issues
+MAKE_HOOK_MATCH(AudioTimeSyncController_StartSong, &AudioTimeSyncController::StartSong, void, AudioTimeSyncController* self, float startTimeOffset) {
+    AudioTimeSyncController_StartSong(self, startTimeOffset);
+    ConfigureSongClock();
+}
+
+using SpectatorMenu = GlobalNamespace::MultiplayerLocalInactivePlayerInGameMenuViewController;
+
+MAKE_HOOK_MATCH(SpectatorMenu_Start, &SpectatorMenu::Start, void, SpectatorMenu* self) {
+    SpectatorMenu_Start(self);
+    auto bar = self->_mainBar;
+    auto rect = bar ? bar->GetComponent<UnityEngine::RectTransform*>() : nullptr;
+    if (!rect) {
+        logger().warn("Spectator controls have no RectTransform");
+        return;
+    }
+    // MainBar spans the menu, but the disconnect button sits in the visible
+    // SpectatorBar row. Use that row for height and MainBar for centering.
+    spectatorButton.clear();
+    auto button = self->_disconnectButton;
+    if (button) {
+        if (auto row = button->GetComponent<UnityEngine::RectTransform*>())
+            spectatorButton = row;
+    }
+    spectatorMenu = self;
+    spectatorBar = rect;
+    // The local inactive player has its own song sync and may never call StartSong.
+    if (!Config.IsInSong) ConfigureSongClock();
+}
+
+MAKE_HOOK_MATCH(SpectatorMenu_Destroy, &SpectatorMenu::OnDestroy, void, SpectatorMenu* self) {
+    if (spectatorMenu && spectatorMenu.ptr() == self) ClearSpectator();
+    SpectatorMenu_Destroy(self);
+}
+
+void ClockMod::ClockUpdater::LateUpdate() {
+    if (!Config.IsInSong || !spectatorBar || !canvas || !layout || !text) {
+        ResetSpectatorPose();
+        return;
+    }
+
+    // The local spectator controls move with the platform. Keep our persistent
+    // canvas independent of their visibility and the remote player's lane.
+    auto panel = spectatorBar->get_rect();
+    auto bottom = getModConfig().ClockPosition.GetValue();
+    auto localEdge = UnityEngine::Vector3(panel.get_center().x,
+        bottom ? panel.get_yMin() : panel.get_yMax(), 0);
+    if (spectatorButton) {
+        auto row = spectatorButton->get_rect();
+        auto buttonEdge = spectatorButton->TransformPoint(UnityEngine::Vector3(
+            row.get_center().x, bottom ? row.get_yMin() : row.get_yMax(), 0));
+        localEdge.y = spectatorBar->InverseTransformPoint(buttonEdge).y;
+    }
+    auto edge = spectatorBar->TransformPoint(localEdge);
+    auto root = canvas->get_transform();
+    if (!spectatorApplied) {
+        songScale = root->get_localScale();
+        spectatorApplied = true;
+    }
+    // Render at panel depth. Compensate for the song layout's scale because
+    // the bottom preset normally sits much closer than the top preset.
+    constexpr float spectatorTextScale = 0.04f;
+    float unit = spectatorTextScale / std::max(0.01f, layout->get_transform()->get_localScale().x);
+    root->set_localScale(UnityEngine::Vector3(unit, unit, unit));
+    root->set_rotation(spectatorBar->get_rotation());
+
+    // Align the actual text, not the canvas pivot or the large layout rect.
+    auto bounds = text->get_textBounds();
+    auto center = text->get_transform()->TransformPoint(bounds.get_center());
+    // The live score rows extend left over the top of the control strip.
+    // Keep the text's right edge near the panel midpoint even with battery and seconds.
+    if (!bottom && spectatorMenu) {
+        auto scores = spectatorMenu->_detailsToggle;
+        if (scores && scores->get_isOn()) {
+            constexpr float scoreClearance = 0.10f; // metres available right of centre
+            float shift = std::max(0.0f, bounds.get_extents().x * spectatorTextScale - scoreClearance);
+            edge = UnityEngine::Vector3::op_Subtraction(edge,
+                UnityEngine::Vector3::op_Multiply(spectatorBar->get_right(), shift));
+        }
+    }
+    float gap = 0.045f + bounds.get_extents().y * spectatorTextScale;
+    auto target = UnityEngine::Vector3::op_Addition(edge,
+        UnityEngine::Vector3::op_Multiply(spectatorBar->get_up(), bottom ? -gap : gap));
+    root->set_position(UnityEngine::Vector3::op_Addition(root->get_position(),
+        UnityEngine::Vector3::op_Subtraction(target, center)));
+}
+
 
 //MAKE_HOOK_MATCH(SceneManager_Internal_ActiveSceneChanged, &UnityEngine::SceneManagement::SceneManager::Internal_ActiveSceneChanged, void, UnityEngine::SceneManagement::Scene prevScene, UnityEngine::SceneManagement::Scene nextScene) {
 //    SceneManager_Internal_ActiveSceneChanged(prevScene, nextScene);
@@ -372,6 +493,7 @@ MAKE_HOOK_MATCH(CampaignFlowCoordinator_DidActivate, &CampaignFlowCoordinator::D
         logger().info("SetActive true Campaign");
     }
 
+    ClearSpectator();
     Config.IsInSong = false;
     Config.InRotationMap = false;
 
@@ -391,6 +513,7 @@ MAKE_HOOK_MATCH(PartyFreePlayFlowCoordinator_SinglePlayerLevelSelectionFlowCoord
         logger().info("SetActive true PartyFreePlay");
     }
 
+    ClearSpectator();
     Config.IsInSong = false;
     Config.InRotationMap = false;
 
@@ -410,6 +533,7 @@ MAKE_HOOK_MATCH(SoloFreePlayFlowCoordinator_SinglePlayerLevelSelectionFlowCoordi
         logger().info("SetActive true SoloFreePlay");
     }
 
+    ClearSpectator();
     Config.IsInSong = false;
     Config.InRotationMap = false;
     //    layout->get_transform()->set_position(UnityEngine::Vector3(0, Config.ClockY, Config.ClockZ));
@@ -482,6 +606,7 @@ MAKE_HOOK_MATCH(LobbySetupViewController_DidActivate, &LobbySetupViewController:
 
     auto MLobbyVCPosY = self->get_transform()->get_position().y;
     Config.InMPLobby = true;
+    ClearSpectator();
     Config.IsInSong = false;
     Config.InMP = true;
     Config.InRotationMap = false;
@@ -503,6 +628,7 @@ MAKE_HOOK_MATCH(MultiplayerResultsViewController_DidActivate, &MultiplayerResult
 
     auto MLobbyVCPosY = self->get_transform()->get_position().y;
     Config.InMPLobby = true;
+    ClearSpectator();
     Config.IsInSong = false;
     Config.InMP = true;
     Config.InRotationMap = false;
@@ -523,6 +649,7 @@ MAKE_HOOK_MATCH(MultiplayerResultsViewController_Init, &MultiplayerResultsViewCo
 
     auto MLobbyVCPosY = self->get_transform()->get_position().y;
     Config.InMPLobby = true;
+    ClearSpectator();
     Config.IsInSong = false;
     Config.InMP = true;
     Config.InRotationMap = false;
@@ -534,6 +661,7 @@ MAKE_HOOK_MATCH(MultiplayerLobbyController_DeactivateMultiplayerLobby, &Multipla
     if (!ClockReady()) return;
 
     Config.InMPLobby = false;
+    ClearSpectator();
     Config.IsInSong = false;
     //layout->get_transform()->set_rotation(UnityEngine::Quaternion(0, 0, 0, 1));
     layout->get_transform()->set_position(ClockPos.MenuPosTop);
@@ -624,6 +752,8 @@ MOD_EXPORT void late_load() {
     INSTALL_HOOK(hkLog, MainMenuViewController_DidActivate);
     INSTALL_HOOK(hkLog, CampaignFlowCoordinator_DidActivate);
     INSTALL_HOOK(hkLog, AudioTimeSyncController_StartSong);
+    INSTALL_HOOK(hkLog, SpectatorMenu_Start);
+    INSTALL_HOOK(hkLog, SpectatorMenu_Destroy);
     INSTALL_HOOK(hkLog, SoloFreePlayFlowCoordinator_SinglePlayerLevelSelectionFlowCoordinatorDidActivate);
     INSTALL_HOOK(hkLog, FlyingGameHUDRotation_FixedUpdate);
     INSTALL_HOOK(hkLog, PartyFreePlayFlowCoordinator_SinglePlayerLevelSelectionFlowCoordinatorDidActivate);

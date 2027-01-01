@@ -16,3 +16,4 @@
 
 __**Changelog:**__
 - Update to Beat Saber 1.47.0_38915 with QPM2 and NDK 30.
+- Anchor the multiplayer clock to the current spectator spot when joining or switching players (#27).
